@@ -13,7 +13,7 @@ ROW = f"palladium-appstore: {__version__}"
 
 
 class InjectPackageRowTests(unittest.TestCase):
-    def test_appends_row_to_last_installed_package(self):
+    def test_appends_row_to_last_listed_package(self):
         versions = {"yt-dlp": "2026.1.1", "gallery-dl": "1.32.22", "pip": "26.1"}
 
         self.assertTrue(package_list.inject_package_row(versions, __version__))
@@ -30,18 +30,21 @@ class InjectPackageRowTests(unittest.TestCase):
             "pip": "not installed",
         })
 
-    def test_skips_hidden_packages(self):
-        versions = {"yt-dlp": "2026.1.1", "removed-extra": "1.0"}
+    def test_ignores_rows_swift_does_not_show(self):
+        versions = {"gallery-dl": "1.32.22", "mutagen": "1.47.0", "palladium-appstore": "0.2.0"}
 
-        package_list.inject_package_row(versions, __version__, hidden_names=["removed-extra"])
-        self.assertEqual(versions["yt-dlp"], f"2026.1.1\n{ROW}")
-        self.assertEqual(versions["removed-extra"], "1.0")
+        package_list.inject_package_row(versions, __version__)
+        self.assertEqual(versions, {
+            "gallery-dl": "1.32.22\npalladium-appstore: 0.2.0",
+            "mutagen": "1.47.0",
+            "palladium-appstore": "0.2.0",
+        })
 
-    def test_skips_when_already_listed(self):
-        versions = {"yt-dlp": "2026.1.1", "palladium_appstore": "0.1.0"}
+    def test_uses_installed_version_over_running_version(self):
+        versions = {"pip": "26.1", "palladium-appstore": "0.2.0"}
 
-        self.assertFalse(package_list.inject_package_row(versions, __version__))
-        self.assertEqual(versions["yt-dlp"], "2026.1.1")
+        package_list.inject_package_row(versions, "0.1.0")
+        self.assertEqual(versions["pip"], "26.1\npalladium-appstore: 0.2.0")
 
     def test_skips_when_nothing_is_installed(self):
         versions = {"yt-dlp": "not installed"}
