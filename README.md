@@ -8,6 +8,7 @@ Fixes bugs in older Palladium App Store builds that can't be updated yet. Instal
 | Patch | Fixes | Affected versions |
 | --- | --- | --- |
 | `version-compare` | Package Manager keeps showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) | v1.3.0 to v1.4.6 |
+| `package-list` | Shows `palladium-appstore` and its version in Package Manager | v1.3.0 and later |
 
 ## Install
 
