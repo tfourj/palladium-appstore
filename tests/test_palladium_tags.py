@@ -20,8 +20,11 @@ import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "src"))
 
 import build_wheel  # noqa: E402
+from palladium_appstore import __version__  # noqa: E402
+from palladium_appstore.patches import package_list  # noqa: E402
 
 PALLADIUM_REPO = os.environ.get("PALLADIUM_REPO", "")
 PYTHON_SOURCE = "Palladium/Services/Python"
@@ -35,14 +38,19 @@ INDEXED = {"gallery-dl": ["1.0.0.dev0"], "yt-dlp": ["2026.1.2"]}
 PROBE = textwrap.dedent(
     f"""
     import json
+    import palladium_ytdlp.maintenance as maintenance
     import palladium_ytdlp.packages as packages
+    from palladium_ytdlp.entrypoints import run_package_maintenance
 
     installed = {INSTALLED!r}
     indexed = {INDEXED!r}
+    maintenance_result = json.loads(run_package_maintenance("versions"))
     print(json.dumps({{
         "applied": getattr(packages, "__palladium_appstore_patches__", []),
+        "maintenance_applied": getattr(maintenance, "__palladium_appstore_patches__", []),
         "lines": packages.build_package_update_lines(installed, indexed),
         "plan": list(packages.build_package_install_plan(installed, indexed)[0]),
+        "versions": maintenance_result["versions"],
     }}))
     """
 )
@@ -103,12 +111,17 @@ def install_payload(scripts_dir, wheel_path, payload_dir):
     )
 
 
-def probe(scripts_dir, payload_dir=None):
+def probe(scripts_dir, packages_dir, payload_dir=None):
     path_entries = [payload_dir, scripts_dir] if payload_dir else [scripts_dir]
+    env = clean_env(
+        PYTHONPATH=os.pathsep.join(path_entries),
+        PALLADIUM_PYTHON_PACKAGES=packages_dir,
+        PALLADIUM_MANUAL_PAYLOAD_PACKAGES=payload_dir or packages_dir,
+    )
     result = subprocess.run(
         [sys.executable, "-c", PROBE],
         cwd=scripts_dir,
-        env=clean_env(PYTHONPATH=os.pathsep.join(path_entries)),
+        env=env,
         capture_output=True,
         text=True,
         check=True,
@@ -125,12 +138,14 @@ class PalladiumReleaseTests(unittest.TestCase):
     def run_release(self, tag, with_payload=True):
         with tempfile.TemporaryDirectory() as temp_dir:
             scripts_dir = extract_release(tag, os.path.join(temp_dir, "release"))
+            packages_dir = os.path.join(temp_dir, "python-packages")
+            os.makedirs(packages_dir)
             payload_dir = None
             if with_payload:
                 payload_dir = os.path.join(temp_dir, "manual-payload-packages")
                 os.makedirs(payload_dir)
                 install_payload(scripts_dir, self.wheel_path, payload_dir)
-            return probe(scripts_dir, payload_dir)
+            return probe(scripts_dir, packages_dir, payload_dir)
 
     def test_bug_reproduces_without_payload(self):
         result = self.run_release("v1.3.0", with_payload=False)
@@ -151,6 +166,18 @@ class PalladiumReleaseTests(unittest.TestCase):
                 self.assertEqual(result["applied"], [])
                 self.assertEqual(result["lines"], ["yt-dlp: 2026.1.1 -> 2026.1.2"])
                 self.assertEqual(result["plan"], ["yt-dlp==2026.1.2"])
+
+    def test_package_row_added_to_versions(self):
+        for tag in PATCHED_TAGS + FIXED_TAGS:
+            with self.subTest(tag=tag):
+                original = self.run_release(tag, with_payload=False)["versions"]
+                patched = self.run_release(tag)
+
+                expected = dict(original)
+                self.assertTrue(package_list.inject_package_row(expected, __version__))
+                self.assertEqual(patched["maintenance_applied"], ["package-list"])
+                self.assertEqual(patched["versions"], expected)
+                self.assertIn(f"\npalladium-appstore: {__version__}", "\n".join(patched["versions"].values()))
 
 
 if __name__ == "__main__":
