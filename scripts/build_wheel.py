@@ -1,0 +1,89 @@
+"""Build the palladium-appstore wheel into dist/ without third-party tools."""
+
+import base64
+import hashlib
+import os
+import re
+import sys
+import zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SOURCE_DIR = os.path.join(ROOT, "src")
+DIST_DIR = os.path.join(ROOT, "dist")
+
+NAME = "palladium-appstore"
+SUMMARY = "Patches for older Palladium App Store versions, installed as a payload wheel"
+FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
+
+
+def read_version():
+    init_path = os.path.join(SOURCE_DIR, "palladium_appstore", "__init__.py")
+    with open(init_path, "r", encoding="utf-8") as init_file:
+        match = re.search(r'^__version__ = "([^"]+)"', init_file.read(), re.MULTILINE)
+    if not match:
+        raise SystemExit("Missing __version__ in palladium_appstore/__init__.py")
+    return match.group(1)
+
+
+def source_files():
+    for directory, dir_names, file_names in os.walk(SOURCE_DIR):
+        dir_names[:] = sorted(name for name in dir_names if name != "__pycache__")
+        for file_name in sorted(file_names):
+            if file_name.endswith(".py"):
+                full_path = os.path.join(directory, file_name)
+                yield os.path.relpath(full_path, SOURCE_DIR).replace(os.sep, "/"), full_path
+
+
+def record_hash(data):
+    digest = hashlib.sha256(data).digest()
+    return "sha256=" + base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
+
+
+def write_entry(archive, records, archive_path, data):
+    info = zipfile.ZipInfo(archive_path, date_time=FIXED_TIMESTAMP)
+    info.external_attr = 0o644 << 16
+    info.compress_type = zipfile.ZIP_DEFLATED
+    archive.writestr(info, data)
+    records.append(f"{archive_path},{record_hash(data)},{len(data)}")
+
+
+def build():
+    version = read_version()
+    dist_name = NAME.replace("-", "_")
+    dist_info = f"{dist_name}-{version}.dist-info"
+    wheel_path = os.path.join(DIST_DIR, f"{dist_name}-{version}-py3-none-any.whl")
+
+    metadata = (
+        "Metadata-Version: 2.1\n"
+        f"Name: {NAME}\n"
+        f"Version: {version}\n"
+        f"Summary: {SUMMARY}\n"
+        "Requires-Python: >=3.10\n"
+    ).encode("utf-8")
+    wheel = (
+        "Wheel-Version: 1.0\n"
+        "Generator: palladium-appstore build_wheel.py\n"
+        "Root-Is-Purelib: true\n"
+        "Tag: py3-none-any\n"
+    ).encode("utf-8")
+
+    os.makedirs(DIST_DIR, exist_ok=True)
+    records = []
+    with zipfile.ZipFile(wheel_path, "w") as archive:
+        for archive_path, full_path in source_files():
+            with open(full_path, "rb") as source_file:
+                write_entry(archive, records, archive_path, source_file.read())
+        write_entry(archive, records, f"{dist_info}/METADATA", metadata)
+        write_entry(archive, records, f"{dist_info}/WHEEL", wheel)
+        records.append(f"{dist_info}/RECORD,,")
+        record_info = zipfile.ZipInfo(f"{dist_info}/RECORD", date_time=FIXED_TIMESTAMP)
+        record_info.external_attr = 0o644 << 16
+        archive.writestr(record_info, "\n".join(records) + "\n")
+
+    print(wheel_path)
+    return wheel_path
+
+
+if __name__ == "__main__":
+    build()
+    sys.exit(0)
