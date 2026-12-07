@@ -6,7 +6,7 @@ patches Palladium's bundled modules as they load. Other app versions are left
 untouched.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 _installed = False
 
