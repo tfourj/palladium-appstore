@@ -1,2 +1,41 @@
 # palladium-appstore
 Payload patches for AppStore Palladium version
+
+Fixes bugs in older Palladium App Store builds that can't be updated yet. Install it as a payload bundle. Newer Palladium versions that already have a fix are left alone.
+
+## Patches
+
+| Patch | Fixes | Affected versions |
+| --- | --- | --- |
+| `version-compare` | Package Manager keeps showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) | v1.3.0 to v1.4.6 |
+
+## Install
+
+1. Download `palladium_appstore-<version>-py3-none-any.whl` from Releases.
+2. In Palladium, open Settings > Package Manager and tap **Import Payload Bundle**.
+3. Pick the `.whl` file.
+4. Fully close and reopen Palladium.
+
+Clearing payload packages removes the patches.
+
+## Build
+
+```bash
+python3 scripts/build_wheel.py
+```
+
+The wheel is written to `dist/`.
+
+## Test
+
+```bash
+PALLADIUM_REPO=/path/to/Palladium python3 -m unittest discover -s tests
+```
+
+`PALLADIUM_REPO` must be a Palladium checkout with release tags. Without it, only the unit tests run.
+
+## How it works
+
+The wheel ships a `sitecustomize.py`. Palladium puts its payload folder on `PYTHONPATH`, so Python imports it at startup. It registers an import hook that patches Palladium's bundled modules as they load. Each patch checks for the upstream fix first and skips itself on fixed versions.
+
+To add a patch, create a module in `src/palladium_appstore/patches/` with an `apply(module)` function and register it in `patches/__init__.py`.
