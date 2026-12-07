@@ -11,6 +11,7 @@ skipped when it is not available.
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -22,7 +23,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
-import build_wheel  # noqa: E402
+import build  # noqa: E402
 from palladium_appstore import __version__  # noqa: E402
 from palladium_appstore.patches import package_list  # noqa: E402
 
@@ -96,18 +97,24 @@ def clean_env(**values):
     return env
 
 
-def install_payload(scripts_dir, wheel_path, payload_dir):
+def install_payload(scripts_dir, payload_path, payload_dir, file_name=None):
+    """Install a payload the way Palladium does, optionally under another file name."""
+    if file_name:
+        renamed_path = os.path.join(os.path.dirname(payload_dir), file_name)
+        shutil.copyfile(payload_path, renamed_path)
+        payload_path = renamed_path
+
     script = (
         "import sys\n"
         "from palladium_ytdlp.packages import install_payload_zip\n"
         "install_payload_zip(sys.argv[1], sys.argv[2])\n"
     )
-    subprocess.run(
-        [sys.executable, "-c", script, wheel_path, payload_dir],
+    return subprocess.run(
+        [sys.executable, "-c", script, payload_path, payload_dir],
         cwd=scripts_dir,
         env=clean_env(PYTHONPATH=scripts_dir),
         capture_output=True,
-        check=True,
+        text=True,
     )
 
 
@@ -133,7 +140,8 @@ def probe(scripts_dir, packages_dir, payload_dir=None):
 class PalladiumReleaseTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.wheel_path = build_wheel.build()
+        cls.wheel_path = build.build()
+        cls.bundle_path = build.build_bundle(cls.wheel_path)
 
     def run_release(self, tag, with_payload=True):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -144,8 +152,35 @@ class PalladiumReleaseTests(unittest.TestCase):
             if with_payload:
                 payload_dir = os.path.join(temp_dir, "manual-payload-packages")
                 os.makedirs(payload_dir)
-                install_payload(scripts_dir, self.wheel_path, payload_dir)
+                result = install_payload(scripts_dir, self.bundle_path, payload_dir)
+                self.assertEqual(result.returncode, 0, result.stderr)
             return probe(scripts_dir, packages_dir, payload_dir)
+
+    def try_install(self, tag, payload_path, file_name):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            scripts_dir = extract_release(tag, os.path.join(temp_dir, "release"))
+            payload_dir = os.path.join(temp_dir, "manual-payload-packages")
+            os.makedirs(payload_dir)
+            result = install_payload(scripts_dir, payload_path, payload_dir, file_name)
+            installed = os.path.isfile(os.path.join(payload_dir, "sitecustomize.py"))
+            return result, installed
+
+    def test_bundle_installs_under_ios_file_names(self):
+        names = ("palladium-appstore-0.1.0.zip", "palladium-appstore-0.1.0 2.zip", "payload")
+        for tag in ("v1.3.0", "v1.5.2"):
+            for name in names:
+                with self.subTest(tag=tag, name=name):
+                    result, installed = self.try_install(tag, self.bundle_path, name)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertTrue(installed)
+
+    def test_renamed_wheel_fails_on_v1_3_0(self):
+        name = os.path.basename(self.wheel_path) + ".zip"
+        result, installed = self.try_install("v1.3.0", self.wheel_path, name)
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not contain wheels", result.stderr)
+        self.assertFalse(installed)
 
     def test_bug_reproduces_without_payload(self):
         result = self.run_release("v1.3.0", with_payload=False)

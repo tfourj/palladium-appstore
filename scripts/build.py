@@ -1,4 +1,10 @@
-"""Build the palladium-appstore wheel into dist/ without third-party tools."""
+"""Build the palladium-appstore wheel and payload bundle into dist/.
+
+The payload bundle is a .zip with the wheel inside. iOS often saves a
+downloaded .whl as .zip or .whl.zip, and Palladium only installs a file as a
+wheel when its name ends in .whl. A .zip bundle installs through Palladium's
+zip path, which finds the wheel inside whatever the file is named.
+"""
 
 import base64
 import hashlib
@@ -62,7 +68,7 @@ def build():
     ).encode("utf-8")
     wheel = (
         "Wheel-Version: 1.0\n"
-        "Generator: palladium-appstore build_wheel.py\n"
+        "Generator: palladium-appstore build.py\n"
         "Root-Is-Purelib: true\n"
         "Tag: py3-none-any\n"
     ).encode("utf-8")
@@ -84,6 +90,22 @@ def build():
     return wheel_path
 
 
+def build_bundle(wheel_path):
+    version = read_version()
+    bundle_path = os.path.join(DIST_DIR, f"{NAME}-{version}.zip")
+
+    with open(wheel_path, "rb") as wheel_file:
+        wheel_data = wheel_file.read()
+
+    with zipfile.ZipFile(bundle_path, "w") as archive:
+        info = zipfile.ZipInfo(os.path.basename(wheel_path), date_time=FIXED_TIMESTAMP)
+        info.external_attr = 0o644 << 16
+        archive.writestr(info, wheel_data)
+
+    print(bundle_path)
+    return bundle_path
+
+
 if __name__ == "__main__":
-    build()
+    build_bundle(build())
     sys.exit(0)
