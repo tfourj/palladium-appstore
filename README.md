@@ -37,6 +37,17 @@ PALLADIUM_REPO=/path/to/Palladium python3 -m unittest discover -s tests
 
 `PALLADIUM_REPO` must be a Palladium checkout with release tags. Without it, only the unit tests run.
 
+## Release
+
+Publish a GitHub release with a version tag such as `v0.2.0`. The `Publish` workflow then:
+
+1. Sets `__version__` to match the tag and builds.
+2. Uploads the wheel to PyPI.
+3. Attaches the `.whl` and `.zip` to the release.
+4. Commits the new `__version__` to `main` if it changed.
+
+PyPI publishing uses a trusted publisher for this repo's `publish.yml` with the `pypi` environment.
+
 ## How it works
 
 The wheel ships a `sitecustomize.py`. Palladium puts its payload folder on `PYTHONPATH`, so Python imports it at startup. It registers an import hook that patches Palladium's bundled modules as they load. Each patch checks for the upstream fix first and skips itself on fixed versions.
