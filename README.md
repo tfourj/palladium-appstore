@@ -12,20 +12,22 @@ Fixes bugs in older Palladium App Store builds that can't be updated yet. Instal
 
 ## Install
 
-1. Download `palladium_appstore-<version>-py3-none-any.whl` from Releases.
+1. Download `palladium-appstore-<version>.zip` from Releases.
 2. In Palladium, open Settings > Package Manager and tap **Import Payload Bundle**.
-3. Pick the `.whl` file.
+3. Pick the `.zip` file.
 4. Fully close and reopen Palladium.
+
+Use the `.zip`, not the `.whl`. iOS often renames a downloaded `.whl`, and Palladium then can't install it.
 
 Clearing payload packages removes the patches.
 
 ## Build
 
 ```bash
-python3 scripts/build_wheel.py
+python3 scripts/build.py
 ```
 
-The wheel is written to `dist/`.
+The wheel and the `.zip` payload bundle are written to `dist/`.
 
 ## Test
 
