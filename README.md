@@ -1,14 +1,15 @@
 # palladium-appstore
 Payload patches for AppStore Palladium version
 
-Fixes bugs in older Palladium App Store builds that can't be updated yet. Install it as a payload bundle. Newer Palladium versions that already have a fix are left alone.
+Fixes bugs in the Palladium App Store release (v1.3.0), which can't be updated yet. Install it as a payload bundle. Other Palladium versions are left alone.
 
 ## Patches
 
-| Patch | Fixes | Affected versions |
-| --- | --- | --- |
-| `version-compare` | Package Manager keeps showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) | v1.3.0 to v1.4.6 |
-| `package-list` | Shows `palladium-appstore` and its version in Package Manager | v1.3.0 and later |
+| Patch | Does |
+| --- | --- |
+| `version-compare` | Fixes Package Manager showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) |
+| `package-list` | Shows `palladium-appstore` and its version in Package Manager |
+| `self-update` | Checks for and installs new `palladium-appstore` versions with the other packages |
 
 ## Install
 
@@ -19,7 +20,7 @@ Fixes bugs in older Palladium App Store builds that can't be updated yet. Instal
 
 Use the `.zip`, not the `.whl`. iOS often renames a downloaded `.whl`, and Palladium then can't install it.
 
-Clearing payload packages removes the patches.
+After that, new versions arrive through Package Manager updates. An updated copy is installed into Palladium's pip packages, so clearing payload packages no longer removes it.
 
 ## Build
 
@@ -50,6 +51,6 @@ PyPI publishing uses a trusted publisher for this repo's `publish.yml` with the 
 
 ## How it works
 
-The wheel ships a `sitecustomize.py`. Palladium puts its payload folder on `PYTHONPATH`, so Python imports it at startup. It registers an import hook that patches Palladium's bundled modules as they load. Each patch checks for the upstream fix first and skips itself on fixed versions.
+The wheel ships a `sitecustomize.py`. Palladium puts its payload and pip folders on `PYTHONPATH`, so Python imports it at startup. It loads the newest installed copy of `palladium_appstore`, which reads the app version from `Info.plist`. On v1.3.0 it registers an import hook that patches Palladium's bundled modules as they load.
 
 To add a patch, create a module in `src/palladium_appstore/patches/` with an `apply(module)` function and register it in `patches/__init__.py`.
