@@ -166,7 +166,12 @@ class PalladiumReleaseTests(unittest.TestCase):
             return result, installed
 
     def test_bundle_installs_under_ios_file_names(self):
-        names = ("palladium-appstore-0.1.0.zip", "palladium-appstore-0.1.0 2.zip", "payload")
+        names = (
+            "palladium-appstore-0.1.0.zip",
+            "palladium-appstore-0.1.0 2.zip",
+            "palladium-appstore-0.1.0.zip 2",
+            "payload",
+        )
         for tag in ("v1.3.0", "v1.5.2"):
             for name in names:
                 with self.subTest(tag=tag, name=name):
@@ -175,12 +180,13 @@ class PalladiumReleaseTests(unittest.TestCase):
                     self.assertTrue(installed)
 
     def test_renamed_wheel_fails_on_v1_3_0(self):
-        name = os.path.basename(self.wheel_path) + ".zip"
-        result, installed = self.try_install("v1.3.0", self.wheel_path, name)
-
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("does not contain wheels", result.stderr)
-        self.assertFalse(installed)
+        wheel_name = os.path.basename(self.wheel_path)
+        for name in (wheel_name + ".zip", wheel_name + " 2"):
+            with self.subTest(name=name):
+                result, installed = self.try_install("v1.3.0", self.wheel_path, name)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("does not contain wheels", result.stderr)
+                self.assertFalse(installed)
 
     def test_bug_reproduces_without_payload(self):
         result = self.run_release("v1.3.0", with_payload=False)
