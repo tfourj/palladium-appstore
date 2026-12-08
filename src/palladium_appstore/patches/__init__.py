@@ -1,6 +1,6 @@
 from collections import namedtuple
 
-from . import package_list, self_update, version_compare
+from . import ffmpeg_bridge, package_list, self_update, version_compare
 
 Patch = namedtuple("Patch", ["name", "apply"])
 
@@ -12,4 +12,7 @@ PATCHES = {
         Patch(self_update.NAME, self_update.apply_packages),
     ],
     package_list.MODULE: [Patch(package_list.NAME, package_list.apply)],
+    ffmpeg_bridge.MODULE: [
+        Patch(ffmpeg_bridge.AUDIO_CODEC, ffmpeg_bridge.apply_audio_codec),
+    ],
 }
