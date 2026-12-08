@@ -405,6 +405,26 @@ class PalladiumReleaseTests(unittest.TestCase):
         self.assertTrue(patched["flushed"])
         self.assertEqual(patched["output_path"], "/tmp/out file.mp4")
 
+    def test_stale_index_never_downgrades(self):
+        result = self.probe(self.make_release(SUPPORTED_TAG), f"""
+            def stale_index(*args, **kwargs):
+                return {{"{PACKAGE_NAME}": ["0.0.1"], "yt-dlp": ["2026.1.2"]}}
+
+            packages.fetch_package_index_versions = stale_index
+            packages.ensure_pip_entrypoint = lambda *args, **kwargs: (lambda pip_args: 0)
+            installed = packages.collect_versions(install_target=install_target, allow_cache_fallback=False)
+            installed["yt-dlp"] = "2026.1.1"
+            packages.collect_versions = lambda **kwargs: installed
+            result = {{
+                "installed": installed.get("{PACKAGE_NAME}"),
+                "check": list(packages.check_package_updates(install_target)),
+                "plan": packages.build_package_install_plan(installed, stale_index()),
+            }}
+        """)
+        self.assertEqual(result["installed"], __version__)
+        self.assertEqual(result["check"], [True, "yt-dlp: 2026.1.1 -> 2026.1.2"])
+        self.assertEqual(result["plan"], [["yt-dlp==2026.1.2"], ["yt-dlp"]])
+
     def test_updated_copy_loads_on_next_launch(self):
         release = self.make_release(SUPPORTED_TAG)
         copy_as_newer_version(release.payload_dir, release.packages_dir, NEXT_VERSION)
