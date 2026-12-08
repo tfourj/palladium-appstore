@@ -15,5 +15,6 @@ PATCHES = {
     ffmpeg_bridge.MODULE: [
         Patch(ffmpeg_bridge.AUDIO_CODEC, ffmpeg_bridge.apply_audio_codec),
         Patch(ffmpeg_bridge.FFMPEG_VERSION, ffmpeg_bridge.apply_ffmpeg_version),
+        Patch(ffmpeg_bridge.FFPROBE_OUTPUT, ffmpeg_bridge.apply_ffprobe_output),
     ],
 }

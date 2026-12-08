@@ -8,14 +8,22 @@ patches yt-dlp to call it. v1.3.0 had these bugs, fixed upstream in v1.3.1:
 - ffmpeg-version: the ffmpeg version and libfdk-aac support were read from
   `ffmpeg -bsfs` output and often came back missing. The patch reads them
   from `ffmpeg -version` and keeps `-bsfs` for the filter checks.
+- ffprobe-output: earlier log output could end up in ffprobe's captured
+  output and break metadata parsing. The patch flushes Python output before
+  each bridge call, asks ffprobe for errors only and compact JSON, and reads
+  the first JSON object from the output. It also decodes file: URLs when
+  checking ffmpeg's output file.
 """
 
 import contextlib
 import functools
+import json
+import sys
 
 MODULE = "palladium_ytdlp.ffmpeg_bridge"
 AUDIO_CODEC = "audio-codec"
 FFMPEG_VERSION = "ffmpeg-version"
+FFPROBE_OUTPUT = "ffprobe-output"
 LOG_PREFIX = "[palladium][ffmpeg-bridge]"
 
 
@@ -133,4 +141,84 @@ def apply_ffmpeg_version(module):
         return self._capabilities
 
     bridge_class.probe_capabilities = probe_capabilities
+    return True
+
+
+def parse_bridge_json_object(output_text):
+    text = str(output_text or "")
+    decoder = json.JSONDecoder()
+    last_error = None
+
+    for index, character in enumerate(text):
+        if character != "{":
+            continue
+        try:
+            value, _ = decoder.raw_decode(text[index:])
+        except json.JSONDecodeError as error:
+            last_error = error
+            continue
+        if isinstance(value, dict):
+            return value
+
+    if last_error is not None:
+        raise last_error
+    raise json.JSONDecodeError("No JSON object found", text, 0)
+
+
+def flush_output():
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except Exception:
+            pass
+
+
+def apply_ffprobe_output(module):
+    bridge_class = getattr(module, "SwiftFFmpegBridge", None)
+    normalize_args = getattr(module, "normalize_ffmpeg_args", None)
+    if bridge_class is None or not callable(normalize_args):
+        return False
+    if not callable(getattr(module, "bridge_ffmpeg_output_path", None)):
+        return False
+    for method_name in ("_invoke", "probe_metadata"):
+        if not callable(getattr(bridge_class, method_name, None)):
+            return False
+
+    original_invoke = bridge_class._invoke
+
+    @functools.wraps(module.bridge_ffmpeg_output_path)
+    def bridge_ffmpeg_output_path(args):
+        for arg in reversed(args):
+            if arg in ("-nostats", "-nostdin"):
+                continue
+            return normalize_args([arg])[0]
+        return None
+
+    @functools.wraps(original_invoke)
+    def _invoke(self, tool, args):
+        flush_output()
+        return original_invoke(self, tool, args)
+
+    @functools.wraps(bridge_class.probe_metadata)
+    def probe_metadata(self, path, opts=None):
+        command = [
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-show_format",
+            "-show_streams",
+            "-print_format",
+            "json=compact=1",
+            *(str(opt) for opt in (opts or [])),
+            str(path),
+        ]
+        result = self.run_ffprobe(command)
+        try:
+            return parse_bridge_json_object(result.stdout)
+        except Exception as error:
+            raise RuntimeError(f"ffprobe metadata parse failed for {path}: {error}") from error
+
+    module.bridge_ffmpeg_output_path = bridge_ffmpeg_output_path
+    bridge_class._invoke = _invoke
+    bridge_class.probe_metadata = probe_metadata
     return True
