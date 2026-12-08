@@ -80,17 +80,27 @@ def _remove(path):
         os.remove(path)
 
 
+def _remove_empty_cache(folder):
+    try:
+        os.rmdir(os.path.join(folder, "__pycache__"))
+    except OSError:
+        pass
+
+
 def uninstall():
     removed = 0
     failed = 0
     for folder in _folders():
-        for path in _own_entries(folder):
+        entries = _own_entries(folder)
+        for path in entries:
             try:
                 _remove(path)
                 removed += 1
             except OSError as error:
                 failed += 1
                 _log(f"failed to remove {path}: {error}")
+        if entries:
+            _remove_empty_cache(folder)
 
     _log(f"removed {removed} entries" + (f", {failed} failed" if failed else ""))
     return removed, failed
