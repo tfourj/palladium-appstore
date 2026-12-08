@@ -230,6 +230,7 @@ class PalladiumReleaseTests(unittest.TestCase):
     def setUpClass(cls):
         cls.wheel_path = build.build()
         cls.bundle_path = build.build_bundle(cls.wheel_path)
+        cls.uninstaller_path = build.build_uninstaller()
 
     def make_release(self, tag, with_payload=True, app_version=None):
         temp_dir = tempfile.mkdtemp()
@@ -424,6 +425,32 @@ class PalladiumReleaseTests(unittest.TestCase):
         self.assertEqual(result["installed"], NEXT_VERSION)
         self.assertEqual(result["lines"], [])
         self.assertEqual(result["packages"], ["version-compare", "self-update"])
+
+    def test_uninstaller_removes_every_copy(self):
+        code = """
+            import sys
+            result = {
+                "loaded": "palladium_appstore" in sys.modules,
+                "applied": applied(shared) + applied(packages) + applied(maintenance) + applied(ffmpeg_bridge),
+                "tracked": "palladium-appstore" in shared.TRACKED_PACKAGES,
+            }
+        """
+        for tag in (SUPPORTED_TAG, OTHER_TAGS[-1]):
+            with self.subTest(tag=tag):
+                release = self.make_release(tag)
+                copy_as_newer_version(release.payload_dir, release.packages_dir, NEXT_VERSION)
+                os.makedirs(os.path.join(release.packages_dir, "yt_dlp"))
+                os.makedirs(os.path.join(release.payload_dir, "other_payload"))
+                self.assertTrue(self.probe(release, code)["loaded"])
+
+                result = install_payload(release.scripts_dir, self.uninstaller_path, release.payload_dir)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+                expected = {"loaded": False, "applied": [], "tracked": False}
+                self.assertEqual(self.probe(release, code), expected)
+                self.assertEqual(os.listdir(release.payload_dir), ["other_payload"])
+                self.assertEqual(os.listdir(release.packages_dir), ["yt_dlp"])
+                self.assertEqual(self.probe(release, code), expected)
 
 
 if __name__ == "__main__":
