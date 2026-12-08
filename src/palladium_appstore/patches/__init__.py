@@ -14,5 +14,6 @@ PATCHES = {
     package_list.MODULE: [Patch(package_list.NAME, package_list.apply)],
     ffmpeg_bridge.MODULE: [
         Patch(ffmpeg_bridge.AUDIO_CODEC, ffmpeg_bridge.apply_audio_codec),
+        Patch(ffmpeg_bridge.FFMPEG_VERSION, ffmpeg_bridge.apply_ffmpeg_version),
     ],
 }
