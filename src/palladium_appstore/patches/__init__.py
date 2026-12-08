@@ -1,12 +1,15 @@
 from collections import namedtuple
 
-from . import ffmpeg_bridge, package_list, self_update, version_compare
+from . import console_log, ffmpeg_bridge, package_list, self_update, version_compare
 
 Patch = namedtuple("Patch", ["name", "apply"])
 
 # Maps a Palladium module name to the patches applied right after it loads.
 PATCHES = {
-    self_update.SHARED_MODULE: [Patch(self_update.NAME, self_update.apply_shared)],
+    self_update.SHARED_MODULE: [
+        Patch(self_update.NAME, self_update.apply_shared),
+        Patch(console_log.NAME, console_log.apply),
+    ],
     version_compare.MODULE: [
         Patch(version_compare.NAME, version_compare.apply),
         Patch(self_update.NAME, self_update.apply_packages),

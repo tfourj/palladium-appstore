@@ -313,7 +313,7 @@ class PalladiumReleaseTests(unittest.TestCase):
             }
         """)
         self.assertEqual(result, {
-            "shared": ["self-update"],
+            "shared": ["self-update", "console-log"],
             "packages": ["version-compare", "self-update"],
             "maintenance": ["package-list"],
             "ffmpeg_bridge": ["audio-codec", "ffmpeg-version", "ffprobe-output"],
