@@ -427,6 +427,25 @@ class PalladiumReleaseTests(unittest.TestCase):
         self.assertEqual(result["lines"], [])
         self.assertEqual(result["packages"], ["version-compare", "self-update"])
 
+    def test_console_shows_startup_logs(self):
+        code = """
+            def console_lines():
+                read_fd, write_fd = os.pipe()
+                run_package_maintenance("versions", "", write_fd)
+                os.close(write_fd)
+                with os.fdopen(read_fd, encoding="utf-8") as console:
+                    return [line for line in console.read().splitlines() if line.startswith("[palladium-appstore]")]
+
+            result = {"first": console_lines(), "second": console_lines()}
+        """
+        original = self.probe(self.make_release(SUPPORTED_TAG, with_payload=False), code)
+        patched = self.probe(self.make_release(SUPPORTED_TAG), code)
+
+        self.assertEqual(original, {"first": [], "second": []})
+        self.assertEqual(patched["second"], [])
+        for patch_name in ("version-compare", "self-update", "console-log", "package-list", "ffprobe-output"):
+            self.assertIn(f"[palladium-appstore] applied {patch_name}", patched["first"])
+
     def test_uninstaller_removes_every_copy(self):
         code = """
             import sys
