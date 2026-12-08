@@ -135,6 +135,21 @@ FFMPEG_PROBE = textwrap.dedent(
 )
 
 
+IOS_STDOUT_SITECUSTOMIZE = textwrap.dedent(
+    """
+    # CPython on iOS sends stdout to the system log before sitecustomize runs,
+    # so sys.stdout is not sys.__stdout__ at startup. Do the same, then run the
+    # payload's sitecustomize.
+    import io
+    import runpy
+    import sys
+
+    sys.stdout = io.TextIOWrapper(io.FileIO(1, "w", closefd=False), line_buffering=True)
+    runpy.run_path({payload_sitecustomize!r}, run_name="sitecustomize")
+    """
+)
+
+
 def has_palladium_repo():
     if not PALLADIUM_REPO or not os.path.isdir(PALLADIUM_REPO):
         return False
@@ -254,9 +269,21 @@ class PalladiumReleaseTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
         return Release(scripts_dir, packages_dir, payload_dir, app_dir)
 
-    def probe(self, release, code):
+    def ios_stdout_dir(self, release):
+        """Return a folder whose sitecustomize mimics iOS stdout before running the payload's."""
+        folder = os.path.join(os.path.dirname(release.payload_dir), "ios-stdout")
+        os.makedirs(folder, exist_ok=True)
+        payload_sitecustomize = os.path.join(release.payload_dir, "sitecustomize.py")
+        with open(os.path.join(folder, "sitecustomize.py"), "w", encoding="utf-8") as sitecustomize:
+            sitecustomize.write(IOS_STDOUT_SITECUSTOMIZE.format(payload_sitecustomize=payload_sitecustomize))
+        return folder
+
+    def probe(self, release, code, ios_stdout=False):
+        python_path = [release.payload_dir, release.packages_dir, release.scripts_dir]
+        if ios_stdout:
+            python_path.insert(0, self.ios_stdout_dir(release))
         env = clean_env(
-            PYTHONPATH=os.pathsep.join([release.payload_dir, release.packages_dir, release.scripts_dir]),
+            PYTHONPATH=os.pathsep.join(python_path),
             PALLADIUM_PYTHON_PACKAGES=release.packages_dir,
             PALLADIUM_MANUAL_PAYLOAD_PACKAGES=release.payload_dir,
             PALLADIUM_EXECUTABLE_PATH=os.path.join(release.app_dir, "Palladium"),
@@ -459,12 +486,14 @@ class PalladiumReleaseTests(unittest.TestCase):
             result = {"first": console_lines(), "second": console_lines()}
         """
         original = self.probe(self.make_release(SUPPORTED_TAG, with_payload=False), code)
-        patched = self.probe(self.make_release(SUPPORTED_TAG), code)
-
         self.assertEqual(original, {"first": [], "second": []})
-        self.assertEqual(patched["second"], [])
-        for patch_name in ("version-compare", "self-update", "console-log", "package-list", "ffprobe-output"):
-            self.assertIn(f"[palladium-appstore] applied {patch_name}", patched["first"])
+
+        for ios_stdout in (False, True):
+            with self.subTest(ios_stdout=ios_stdout):
+                patched = self.probe(self.make_release(SUPPORTED_TAG), code, ios_stdout=ios_stdout)
+                self.assertEqual(patched["second"], [])
+                for patch_name in ("version-compare", "self-update", "console-log", "package-list", "ffprobe-output"):
+                    self.assertIn(f"[palladium-appstore] applied {patch_name}", patched["first"])
 
     def test_uninstaller_removes_every_copy(self):
         code = """
