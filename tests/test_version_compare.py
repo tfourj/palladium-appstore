@@ -1,7 +1,9 @@
 import os
 import sys
+import builtins
 import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 
@@ -44,6 +46,18 @@ class ApplyTests(unittest.TestCase):
         del module.check_package_updates
 
         self.assertFalse(version_compare.apply(module))
+
+    def test_compares_without_importing_after_apply(self):
+        self.assertTrue(version_compare.apply(make_packages_module()))
+        real_import = builtins.__import__
+
+        def refuse_packaging(name, *args, **kwargs):
+            if name.startswith(("packaging", "pip._vendor.packaging")):
+                raise AssertionError(f"imported {name} after apply")
+            return real_import(name, *args, **kwargs)
+
+        with mock.patch.object(builtins, "__import__", refuse_packaging):
+            self.assertTrue(version_compare.versions_match("1.0.0dev", "1.0.0.dev0"))
 
     def test_update_lines_drop_equal_versions(self):
         module = make_packages_module(update_lines=[

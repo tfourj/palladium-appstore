@@ -26,7 +26,19 @@ UP_TO_DATE_MESSAGE = "All packages are up to date."
 _UPDATE_LINE = re.compile(r"^(?P<name>[^:\s]+): (?P<old>\S+) -> (?P<new>\S+)$")
 
 
-def parse_version(value):
+_version_class = None
+
+
+def load_version_class():
+    """Import the Version class once.
+
+    Call this before Palladium runs pip, which warns about imports of new
+    modules after an in-process install.
+    """
+    global _version_class
+    if _version_class is not None:
+        return _version_class
+
     try:
         from packaging.version import Version
     except ImportError:
@@ -34,6 +46,15 @@ def parse_version(value):
             from pip._vendor.packaging.version import Version
         except ImportError:
             return None
+
+    _version_class = Version
+    return Version
+
+
+def parse_version(value):
+    Version = load_version_class()
+    if Version is None:
+        return None
 
     try:
         return Version(str(value or "").strip())
@@ -72,6 +93,7 @@ def apply(module):
         if not callable(getattr(module, function_name, None)):
             return False
 
+    load_version_class()
     original_update_lines = module.build_package_update_lines
     original_install_plan = module.build_package_install_plan
     original_check_updates = module.check_package_updates
