@@ -11,7 +11,7 @@ from palladium_appstore.patches import self_update  # noqa: E402
 OWN = self_update.PACKAGE_NAME
 
 
-def make_packages_module(target_versions=None, plan=None):
+def make_packages_module(target_versions=None, plan=None, update_lines=None):
     target_versions = target_versions or {}
     module = types.ModuleType("palladium_ytdlp.packages")
     module.canonical_package_name = lambda name: re.sub(r"[-_.]+", "-", str(name or "").strip().lower())
@@ -20,6 +20,7 @@ def make_packages_module(target_versions=None, plan=None):
     module.bundled_runtime_package_source = lambda name: "payload"
     module.installed_version = lambda name, install_target=None: "original"
     module.build_package_install_plan = lambda *args, **kwargs: plan or ([], [])
+    module.build_package_update_lines = lambda *args, **kwargs: list(update_lines or [])
     return module
 
 
