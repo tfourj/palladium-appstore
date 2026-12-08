@@ -18,7 +18,7 @@ class LogTests(unittest.TestCase):
 
     def log_outside_flow(self, *messages):
         stdout = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "__stdout__", stdout):
+        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(log_module, "_startup_stdout", stdout):
             for message in messages:
                 log_module.log(message)
         return stdout.getvalue()
@@ -29,6 +29,14 @@ class LogTests(unittest.TestCase):
         self.assertEqual(printed, "[palladium-appstore] first\n[palladium-appstore] second\n")
         self.assertEqual(log_module.take_pending(), ["[palladium-appstore] first", "[palladium-appstore] second"])
         self.assertEqual(log_module.take_pending(), [])
+
+    def test_keeps_messages_when_startup_stdout_is_system_log(self):
+        system_log = io.StringIO()
+        startup_stdout = mock.patch.object(log_module, "_startup_stdout", system_log)
+        with mock.patch.object(sys, "stdout", system_log), startup_stdout:
+            self.assertIsNot(sys.stdout, sys.__stdout__)
+            log_module.log("applied console-log")
+        self.assertEqual(log_module.take_pending(), ["[palladium-appstore] applied console-log"])
 
     def test_skips_messages_logged_inside_a_flow(self):
         with mock.patch.object(sys, "stdout", io.StringIO()):
@@ -59,7 +67,7 @@ class ConsoleLogPatchTests(unittest.TestCase):
 
     def add_pending(self, *messages):
         stdout = io.StringIO()
-        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(sys, "__stdout__", stdout):
+        with mock.patch.object(sys, "stdout", stdout), mock.patch.object(log_module, "_startup_stdout", stdout):
             for message in messages:
                 log_module.log(message)
 

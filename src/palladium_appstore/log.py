@@ -3,6 +3,9 @@
 Palladium's console only shows output printed while one of its flows runs,
 when stdout is redirected to the console. Messages printed outside a flow,
 such as at startup, are also kept so the console-log patch can replay them.
+
+Outside a flow, stdout is whatever it was at startup. On iOS that is CPython's
+system log stream, not sys.__stdout__, so compare against the startup value.
 """
 
 import sys
@@ -11,6 +14,7 @@ PREFIX = "[palladium-appstore]"
 MAX_PENDING = 50
 
 _pending = []
+_startup_stdout = sys.stdout
 
 
 def format_line(message):
@@ -24,7 +28,7 @@ def log(message):
     except Exception:
         pass
 
-    if sys.stdout is sys.__stdout__ and len(_pending) < MAX_PENDING:
+    if sys.stdout is _startup_stdout and len(_pending) < MAX_PENDING:
         _pending.append(line)
 
 
