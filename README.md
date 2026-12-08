@@ -10,6 +10,9 @@ Fixes bugs in the Palladium App Store release (v1.3.0), which can't be updated y
 | `version-compare` | Fixes Package Manager showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) |
 | `package-list` | Shows `palladium-appstore` and its version in Package Manager |
 | `self-update` | Checks for and installs new `palladium-appstore` versions with the other packages |
+| `audio-codec` | Fixes ffprobe audio codec detection through the ffmpeg bridge |
+| `ffmpeg-version` | Fixes ffmpeg version and libfdk-aac detection through the ffmpeg bridge |
+| `ffprobe-output` | Fixes ffprobe metadata parsing when log output gets mixed in |
 
 ## Install
 
