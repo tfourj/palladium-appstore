@@ -23,7 +23,15 @@ Fixes bugs in the Palladium App Store release (v1.3.0), which can't be updated y
 
 Use the `.zip`, not the `.whl`. iOS often renames a downloaded `.whl`, and Palladium then can't install it.
 
-After that, new versions arrive through Package Manager updates. An updated copy is installed into Palladium's pip packages, so clearing payload packages no longer removes it.
+After that, new versions arrive through Package Manager updates. An updated copy is installed into Palladium's pip packages, so clearing payload packages no longer removes it. The newest installed copy always runs, so importing an older `.zip` doesn't downgrade.
+
+## Uninstall
+
+1. Download `palladium-appstore-uninstaller-<version>.zip` from Releases.
+2. Import it with **Import Payload Bundle**, like the install.
+3. Fully close and reopen Palladium.
+
+On that launch it removes every copy of `palladium-appstore`, then itself. To downgrade, uninstall first, then install the older `.zip`.
 
 ## Build
 
@@ -31,7 +39,7 @@ After that, new versions arrive through Package Manager updates. An updated copy
 python3 scripts/build.py
 ```
 
-The wheel and the `.zip` payload bundle are written to `dist/`.
+The wheel, the `.zip` payload bundle and the uninstaller bundle are written to `dist/`.
 
 ## Test
 
@@ -47,7 +55,7 @@ Publish a GitHub release with a version tag such as `v0.2.0`. The `Publish` work
 
 1. Sets `__version__` to match the tag and builds.
 2. Uploads the wheel to PyPI.
-3. Attaches the `.whl` and `.zip` to the release.
+3. Attaches the `.whl`, the `.zip` and the uninstaller `.zip` to the release.
 4. Commits the new `__version__` to `main` if it changed.
 
 PyPI publishing uses a trusted publisher for this repo's `publish.yml` with the `pypi` environment.
