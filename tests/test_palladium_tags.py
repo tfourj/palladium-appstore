@@ -23,7 +23,8 @@ import textwrap
 import unittest
 from collections import namedtuple
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(TESTS_DIR)
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.join(ROOT, "src"))
 
@@ -45,6 +46,7 @@ PROBE_PREFIX = textwrap.dedent(
     """
     import json
     import os
+    import palladium_ytdlp.ffmpeg_bridge as ffmpeg_bridge
     import palladium_ytdlp.maintenance as maintenance
     import palladium_ytdlp.packages as packages
     import palladium_ytdlp.shared as shared
@@ -55,6 +57,80 @@ PROBE_PREFIX = textwrap.dedent(
     def applied(module):
         return getattr(module, "__palladium_appstore_patches__", [])
 
+    """
+)
+
+FFMPEG_PROBE = textwrap.dedent(
+    """
+    import ctypes
+    import io
+    import sys
+    from palladium_ytdlp.ffmpeg_bridge import BridgeCommandResult, SwiftFFmpegBridge, YTDLPFFmpegBridgeAdapter
+
+    sys.path.insert(0, TESTS_DIR)
+    import ytdlp_stub
+
+    VIDEO = "/tmp/video.mp4"
+    METADATA = {"streams": [{"codec_type": "video"}, {"codec_type": "audio", "codec_name": "aac"}], "format": {}}
+    OUTPUTS = {
+        ("ffmpeg", "-version"): "ffmpeg version 8.0 Copyright\\nconfiguration: --enable-libfdk-aac",
+        ("ffmpeg", "-bsfs"): "Bitstream filters:\\naac_adtstoasc\\nsetts",
+        ("ffprobe", "-version"): "ffprobe version 8.0",
+    }
+    OUTPUT_ARGS = ["-i", "in.mp4", "file:/tmp/out%20file.mp4", "-nostdin"]
+    calls = []
+
+    def make_runner(tool):
+        def run(args):
+            calls.append([tool, *args])
+            if args and args[-1] == VIDEO:
+                return BridgeCommandResult(0, "[palladium] log line\\n" + json.dumps(METADATA), "")
+            return BridgeCommandResult(0, OUTPUTS.get((tool, *args), ""), "")
+        return run
+
+    bridge = SwiftFFmpegBridge.__new__(SwiftFFmpegBridge)
+    bridge._capabilities = None
+    bridge.run_ffmpeg = make_runner("ffmpeg")
+    bridge.run_ffprobe = make_runner("ffprobe")
+
+    try:
+        metadata = bridge.probe_metadata(VIDEO)
+    except RuntimeError:
+        metadata = None
+    metadata_args = calls[-1]
+
+    postprocessor_class = ytdlp_stub.install()
+    with ffmpeg_bridge.patch_ytdlp_for_swiftffmpeg(YTDLPFFmpegBridgeAdapter(bridge)):
+        audio_codec = postprocessor_class().get_audio_codec(VIDEO)
+    restored = postprocessor_class.get_audio_codec(postprocessor_class(), VIDEO)
+
+    class CountingStream(io.StringIO):
+        flushes = 0
+
+        def flush(self):
+            self.flushes += 1
+
+    response = ctypes.create_string_buffer(json.dumps({"ok": True, "exit_code": 0}).encode())
+    flushes_before_run = []
+    invoke_bridge = SwiftFFmpegBridge.__new__(SwiftFFmpegBridge)
+    invoke_bridge._run = lambda payload: flushes_before_run.append(sys.stdout.flushes) or ctypes.addressof(response)
+    invoke_bridge._free = lambda pointer: None
+    real_stdout, sys.stdout = sys.stdout, CountingStream()
+    try:
+        invoke_bridge._invoke("ffmpeg", ["-version"])
+    finally:
+        sys.stdout = real_stdout
+
+    result = {
+        "applied": applied(ffmpeg_bridge),
+        "capabilities": bridge.probe_capabilities(),
+        "metadata": metadata,
+        "metadata_args": metadata_args,
+        "audio_codec": audio_codec,
+        "restored": restored,
+        "flushed": flushes_before_run[0] > 0,
+        "output_path": ffmpeg_bridge.bridge_ffmpeg_output_path(OUTPUT_ARGS),
+    }
     """
 )
 
@@ -231,18 +307,20 @@ class PalladiumReleaseTests(unittest.TestCase):
                 "shared": applied(shared),
                 "packages": applied(packages),
                 "maintenance": applied(maintenance),
+                "ffmpeg_bridge": applied(ffmpeg_bridge),
             }
         """)
         self.assertEqual(result, {
             "shared": ["self-update"],
             "packages": ["version-compare", "self-update"],
             "maintenance": ["package-list"],
+            "ffmpeg_bridge": ["audio-codec", "ffmpeg-version", "ffprobe-output"],
         })
 
     def test_leaves_other_app_versions_untouched(self):
         code = """
             result = {
-                "applied": applied(shared) + applied(packages) + applied(maintenance),
+                "applied": applied(shared) + applied(packages) + applied(maintenance) + applied(ffmpeg_bridge),
                 "tracked": "palladium-appstore" in shared.TRACKED_PACKAGES,
                 "versions": json.loads(run_package_maintenance("versions"))["versions"],
             }
@@ -297,6 +375,33 @@ class PalladiumReleaseTests(unittest.TestCase):
         self.assertFalse(result["pinned"])
         self.assertEqual(result["lines"], [f"{PACKAGE_NAME}: {__version__} -> {NEXT_VERSION}"])
         self.assertEqual(result["plan"], [[f"{PACKAGE_NAME}=={NEXT_VERSION}"], [PACKAGE_NAME]])
+
+    def test_ffmpeg_bridge(self):
+        code = f"TESTS_DIR = {TESTS_DIR!r}\n" + FFMPEG_PROBE
+        original = self.probe(self.make_release(SUPPORTED_TAG, with_payload=False), code)
+        patched = self.probe(self.make_release(SUPPORTED_TAG), code)
+
+        self.assertEqual(original["capabilities"]["versions"]["ffmpeg"], None)
+        self.assertFalse(original["capabilities"]["features"]["fdk"])
+        self.assertIsNone(original["metadata"])
+        self.assertEqual(original["audio_codec"], "yt-dlp")
+        self.assertFalse(original["flushed"])
+        self.assertEqual(original["output_path"], "file:/tmp/out%20file.mp4")
+
+        self.assertEqual(patched["applied"], ["audio-codec", "ffmpeg-version", "ffprobe-output"])
+        self.assertEqual(patched["capabilities"], {
+            "versions": {"ffmpeg": "8.0", "ffprobe": "8.0"},
+            "features": {"fdk": True, "setts": True, "needs_adtstoasc": True},
+        })
+        self.assertEqual(patched["metadata"]["streams"][1]["codec_name"], "aac")
+        self.assertEqual(patched["metadata_args"], [
+            "ffprobe", "-hide_banner", "-loglevel", "error", "-show_format", "-show_streams",
+            "-print_format", "json=compact=1", "/tmp/video.mp4",
+        ])
+        self.assertEqual(patched["audio_codec"], "aac")
+        self.assertEqual(patched["restored"], "yt-dlp")
+        self.assertTrue(patched["flushed"])
+        self.assertEqual(patched["output_path"], "/tmp/out file.mp4")
 
     def test_updated_copy_loads_on_next_launch(self):
         release = self.make_release(SUPPORTED_TAG)
