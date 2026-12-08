@@ -4,6 +4,9 @@ The payload bundle is a .zip with the wheel inside. iOS often saves a
 downloaded .whl as .zip or .whl.zip, and Palladium only installs a file as a
 wheel when its name ends in .whl. A .zip bundle installs through Palladium's
 zip path, which finds the wheel inside whatever the file is named.
+
+The uninstaller bundle holds a separate wheel that removes palladium-appstore.
+Its wheel is only written inside the bundle, so it never goes to PyPI.
 """
 
 import base64
@@ -11,14 +14,18 @@ import hashlib
 import os
 import re
 import sys
+import tempfile
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE_DIR = os.path.join(ROOT, "src")
+UNINSTALLER_SOURCE = os.path.join(ROOT, "uninstaller", "sitecustomize.py")
 DIST_DIR = os.path.join(ROOT, "dist")
 
 NAME = "palladium-appstore"
 SUMMARY = "Patches for older Palladium App Store versions, installed as a payload wheel"
+UNINSTALLER_NAME = "palladium-appstore-uninstaller"
+UNINSTALLER_SUMMARY = "Removes palladium-appstore from Palladium, installed as a payload bundle"
 FIXED_TIMESTAMP = (2026, 1, 1, 0, 0, 0)
 
 
@@ -99,9 +106,9 @@ def build():
     return wheel_path
 
 
-def build_bundle(wheel_path):
-    version = read_version()
-    bundle_path = os.path.join(DIST_DIR, f"{NAME}-{version}.zip")
+def build_bundle(wheel_path, bundle_path=None):
+    if bundle_path is None:
+        bundle_path = os.path.join(DIST_DIR, f"{NAME}-{read_version()}.zip")
 
     with open(wheel_path, "rb") as wheel_file:
         wheel_data = wheel_file.read()
@@ -115,6 +122,19 @@ def build_bundle(wheel_path):
     return bundle_path
 
 
+def build_uninstaller():
+    version = read_version()
+    dist_name = UNINSTALLER_NAME.replace("-", "_")
+    bundle_path = os.path.join(DIST_DIR, f"{UNINSTALLER_NAME}-{version}.zip")
+    files = read_files([("sitecustomize.py", UNINSTALLER_SOURCE)])
+
+    with tempfile.TemporaryDirectory() as temp_dir:
+        wheel_path = os.path.join(temp_dir, f"{dist_name}-{version}-py3-none-any.whl")
+        write_wheel(wheel_path, UNINSTALLER_NAME, version, UNINSTALLER_SUMMARY, files)
+        return build_bundle(wheel_path, bundle_path)
+
+
 if __name__ == "__main__":
     build_bundle(build())
+    build_uninstaller()
     sys.exit(0)
