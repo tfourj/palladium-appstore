@@ -53,17 +53,14 @@ def write_entry(archive, records, archive_path, data):
     records.append(f"{archive_path},{record_hash(data)},{len(data)}")
 
 
-def build():
-    version = read_version()
-    dist_name = NAME.replace("-", "_")
-    dist_info = f"{dist_name}-{version}.dist-info"
-    wheel_path = os.path.join(DIST_DIR, f"{dist_name}-{version}-py3-none-any.whl")
-
+def write_wheel(wheel_path, name, version, summary, files):
+    """Write a pure Python wheel holding files, a list of (archive path, data)."""
+    dist_info = f"{name.replace('-', '_')}-{version}.dist-info"
     metadata = (
         "Metadata-Version: 2.1\n"
-        f"Name: {NAME}\n"
+        f"Name: {name}\n"
         f"Version: {version}\n"
-        f"Summary: {SUMMARY}\n"
+        f"Summary: {summary}\n"
         "Requires-Python: >=3.10\n"
     ).encode("utf-8")
     wheel = (
@@ -73,19 +70,31 @@ def build():
         "Tag: py3-none-any\n"
     ).encode("utf-8")
 
-    os.makedirs(DIST_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(wheel_path), exist_ok=True)
     records = []
     with zipfile.ZipFile(wheel_path, "w") as archive:
-        for archive_path, full_path in source_files():
-            with open(full_path, "rb") as source_file:
-                write_entry(archive, records, archive_path, source_file.read())
+        for archive_path, data in files:
+            write_entry(archive, records, archive_path, data)
         write_entry(archive, records, f"{dist_info}/METADATA", metadata)
         write_entry(archive, records, f"{dist_info}/WHEEL", wheel)
         records.append(f"{dist_info}/RECORD,,")
         record_info = zipfile.ZipInfo(f"{dist_info}/RECORD", date_time=FIXED_TIMESTAMP)
         record_info.external_attr = 0o644 << 16
         archive.writestr(record_info, "\n".join(records) + "\n")
+    return wheel_path
 
+
+def read_files(files):
+    for archive_path, full_path in files:
+        with open(full_path, "rb") as source_file:
+            yield archive_path, source_file.read()
+
+
+def build():
+    version = read_version()
+    dist_name = NAME.replace("-", "_")
+    wheel_path = os.path.join(DIST_DIR, f"{dist_name}-{version}-py3-none-any.whl")
+    write_wheel(wheel_path, NAME, version, SUMMARY, read_files(source_files()))
     print(wheel_path)
     return wheel_path
 
