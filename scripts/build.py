@@ -109,6 +109,7 @@ def build():
 def build_bundle(wheel_path, bundle_path=None):
     if bundle_path is None:
         bundle_path = os.path.join(DIST_DIR, f"{NAME}-{read_version()}.zip")
+    os.makedirs(os.path.dirname(bundle_path), exist_ok=True)
 
     with open(wheel_path, "rb") as wheel_file:
         wheel_data = wheel_file.read()
