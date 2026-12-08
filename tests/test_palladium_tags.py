@@ -172,6 +172,7 @@ def clean_env(**values):
     env = {key: value for key, value in os.environ.items() if not key.startswith("PALLADIUM_")}
     env.pop("PYTHONPATH", None)
     env.pop("PYTHONHOME", None)
+    env.pop("PYTHONDONTWRITEBYTECODE", None)
     env.update(values)
     return env
 
