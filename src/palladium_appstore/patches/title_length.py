@@ -7,9 +7,12 @@ bytes.
 
 Palladium builds these arguments inline before running yt-dlp with runpy, so
 this patch gives its ytdlp module a runpy wrapper that rewrites the default
-template in sys.argv just before yt-dlp starts. Custom templates are left alone.
+template in sys.argv just before yt-dlp starts. Palladium only adds its default
+when has_custom_output_template() finds no custom template, so the patch
+records that answer for each download and leaves custom templates alone.
 """
 
+import functools
 import sys
 
 from ..log import log
@@ -44,12 +47,13 @@ def limit_default_template(argv):
 class RunpyWrapper:
     def __init__(self, runpy_module):
         self._runpy = runpy_module
+        self.custom_template = False
 
     def __getattr__(self, name):
         return getattr(self._runpy, name)
 
     def run_module(self, mod_name, *args, **kwargs):
-        if mod_name == "yt_dlp":
+        if mod_name == "yt_dlp" and not self.custom_template:
             limited = limit_default_template(sys.argv)
             if limited != sys.argv:
                 log("limited filename title to 200 bytes")
@@ -61,8 +65,27 @@ def apply(module):
     runpy_module = getattr(module, "runpy", None)
     if not callable(getattr(runpy_module, "run_module", None)):
         return False
-    if not callable(getattr(module, "run_yt_dlp_flow", None)):
-        return False
+    for function_name in ("run_yt_dlp_flow", "has_custom_output_template"):
+        if not callable(getattr(module, function_name, None)):
+            return False
 
-    module.runpy = RunpyWrapper(runpy_module)
+    wrapper = RunpyWrapper(runpy_module)
+    original_flow = module.run_yt_dlp_flow
+    original_has_custom = module.has_custom_output_template
+
+    @functools.wraps(original_flow)
+    def run_yt_dlp_flow(*args, **kwargs):
+        wrapper.custom_template = False
+        return original_flow(*args, **kwargs)
+
+    @functools.wraps(original_has_custom)
+    def has_custom_output_template(args):
+        found = original_has_custom(args)
+        if found:
+            wrapper.custom_template = True
+        return found
+
+    module.runpy = wrapper
+    module.run_yt_dlp_flow = run_yt_dlp_flow
+    module.has_custom_output_template = has_custom_output_template
     return True
