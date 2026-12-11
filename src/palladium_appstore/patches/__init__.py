@@ -1,6 +1,6 @@
 from collections import namedtuple
 
-from . import console_log, ffmpeg_bridge, package_list, self_update, version_compare
+from . import console_log, ffmpeg_bridge, package_list, self_update, title_length, version_compare
 
 Patch = namedtuple("Patch", ["name", "apply"])
 
@@ -20,4 +20,5 @@ PATCHES = {
         Patch(ffmpeg_bridge.FFMPEG_VERSION, ffmpeg_bridge.apply_ffmpeg_version),
         Patch(ffmpeg_bridge.FFPROBE_OUTPUT, ffmpeg_bridge.apply_ffprobe_output),
     ],
+    title_length.MODULE: [Patch(title_length.NAME, title_length.apply)],
 }
