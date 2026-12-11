@@ -50,12 +50,17 @@ PROBE_PREFIX = textwrap.dedent(
     import palladium_ytdlp.maintenance as maintenance
     import palladium_ytdlp.packages as packages
     import palladium_ytdlp.shared as shared
+    import palladium_ytdlp.ytdlp as ytdlp_flow
     from palladium_ytdlp.entrypoints import run_package_maintenance
 
     install_target = os.environ["PALLADIUM_PYTHON_PACKAGES"]
 
     def applied(module):
         return getattr(module, "__palladium_appstore_patches__", [])
+
+    def all_applied():
+        modules = (shared, packages, maintenance, ffmpeg_bridge, ytdlp_flow)
+        return [name for module in modules for name in applied(module)]
 
     """
 )
@@ -337,6 +342,7 @@ class PalladiumReleaseTests(unittest.TestCase):
                 "packages": applied(packages),
                 "maintenance": applied(maintenance),
                 "ffmpeg_bridge": applied(ffmpeg_bridge),
+                "ytdlp": applied(ytdlp_flow),
             }
         """)
         self.assertEqual(result, {
@@ -344,12 +350,13 @@ class PalladiumReleaseTests(unittest.TestCase):
             "packages": ["version-compare", "self-update"],
             "maintenance": ["package-list"],
             "ffmpeg_bridge": ["audio-codec", "ffmpeg-version", "ffprobe-output"],
+            "ytdlp": ["title-length"],
         })
 
     def test_leaves_other_app_versions_untouched(self):
         code = """
             result = {
-                "applied": applied(shared) + applied(packages) + applied(maintenance) + applied(ffmpeg_bridge),
+                "applied": all_applied(),
                 "tracked": "palladium-appstore" in shared.TRACKED_PACKAGES,
                 "versions": json.loads(run_package_maintenance("versions"))["versions"],
             }
@@ -474,6 +481,42 @@ class PalladiumReleaseTests(unittest.TestCase):
         self.assertEqual(result["lines"], [])
         self.assertEqual(result["packages"], ["version-compare", "self-update"])
 
+    def test_title_length(self):
+        code = """
+            fake_yt_dlp = os.path.join(install_target, "yt_dlp")
+            os.makedirs(fake_yt_dlp)
+            open(os.path.join(fake_yt_dlp, "__init__.py"), "w").close()
+            with open(os.path.join(fake_yt_dlp, "__main__.py"), "w") as main_file:
+                main_file.write("import json, os, sys\\njson.dump(sys.argv, open(os.environ['ARGV_FILE'], 'w'))\\n")
+            os.environ["ARGV_FILE"] = os.path.join(install_target, "argv.json")
+
+            def yt_dlp_args(output_args, extra_args=()):
+                # Same check the download flow runs before it adds the default template.
+                ytdlp_flow.has_custom_output_template([]) or ytdlp_flow.has_custom_output_template(list(extra_args))
+                ytdlp_flow.run_retry_without_thumbnails(
+                    {"index": 2}, "https://example.com/v", "/tmp/out", "/tmp/cache", True,
+                    output_args, [], [], list(extra_args), None,
+                )
+                with open(os.environ["ARGV_FILE"]) as argv_file:
+                    argv = json.load(argv_file)
+                return argv[argv.index("-P") + 2:-1]
+
+            result = {
+                "single": yt_dlp_args(["-o", "%(title)s.%(ext)s"]),
+                "playlist": yt_dlp_args(["-o", "%(playlist_index)03d - %(title)s.%(ext)s"]),
+                "custom": yt_dlp_args([], ["-o", "%(title)s.%(ext)s"]),
+            }
+        """
+        original = self.probe(self.make_release(SUPPORTED_TAG, with_payload=False), code)
+        patched = self.probe(self.make_release(SUPPORTED_TAG), code)
+
+        self.assertEqual(original["single"], ["-o", "%(title)s.%(ext)s", "--playlist-items", "2"])
+        self.assertEqual(patched, {
+            "single": ["-o", "%(title).200B.%(ext)s", "--playlist-items", "2"],
+            "playlist": ["-o", "%(playlist_index)03d - %(title).200B.%(ext)s", "--playlist-items", "2"],
+            "custom": ["-o", "%(title)s.%(ext)s", "--playlist-items", "2"],
+        })
+
     def test_console_shows_startup_logs(self):
         code = """
             def console_lines():
@@ -500,7 +543,7 @@ class PalladiumReleaseTests(unittest.TestCase):
             import sys
             result = {
                 "loaded": "palladium_appstore" in sys.modules,
-                "applied": applied(shared) + applied(packages) + applied(maintenance) + applied(ffmpeg_bridge),
+                "applied": all_applied(),
                 "tracked": "palladium-appstore" in shared.TRACKED_PACKAGES,
             }
         """
