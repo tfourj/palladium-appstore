@@ -14,6 +14,7 @@ Fixes bugs in the Palladium App Store release (v1.3.0), which can't be updated y
 | `ffmpeg-version` | Fixes ffmpeg version and libfdk-aac detection through the ffmpeg bridge |
 | `ffprobe-output` | Fixes ffprobe metadata parsing when log output gets mixed in |
 | `console-log` | Shows `palladium-appstore` startup messages in Palladium's console |
+| `title-length` | Limits titles in default filenames to 200 bytes, so long titles no longer fail to download |
 
 ## Install
 
