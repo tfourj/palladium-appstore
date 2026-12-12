@@ -535,8 +535,11 @@ class PalladiumReleaseTests(unittest.TestCase):
             with self.subTest(ios_stdout=ios_stdout):
                 patched = self.probe(self.make_release(SUPPORTED_TAG), code, ios_stdout=ios_stdout)
                 self.assertEqual(patched["second"], [])
+                summary = [line for line in patched["first"] if " applied " in line]
+                self.assertEqual(len(summary), 1, patched["first"])
+                self.assertRegex(summary[0], r"^\[palladium-appstore\] applied \d+ patches: ")
                 for patch_name in ("version-compare", "self-update", "console-log", "package-list", "ffprobe-output"):
-                    self.assertIn(f"[palladium-appstore] applied {patch_name}", patched["first"])
+                    self.assertIn(patch_name, summary[0].split(": ", 1)[1].split(", "))
 
     def test_uninstaller_removes_every_copy(self):
         code = """

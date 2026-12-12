@@ -1,7 +1,7 @@
 import importlib.abc
 import sys
 
-from .log import log
+from .log import log, log_applied
 
 
 def run_patches(module, patches):
@@ -19,7 +19,7 @@ def run_patches(module, patches):
         try:
             if patch.apply(module):
                 applied.append(patch.name)
-                log(f"applied {patch.name}")
+                log_applied(patch.name)
         except Exception as error:
             log(f"failed to apply {patch.name}: {error!r}")
 

@@ -11,8 +11,16 @@ from palladium_appstore import log as log_module  # noqa: E402
 from palladium_appstore.patches import console_log  # noqa: E402
 
 
+def reset_applied(test):
+    for name, value in (("_applied", []), ("_applied_reported", False)):
+        patcher = mock.patch.object(log_module, name, value)
+        patcher.start()
+        test.addCleanup(patcher.stop)
+
+
 class LogTests(unittest.TestCase):
     def setUp(self):
+        reset_applied(self)
         log_module.take_pending()
         self.addCleanup(log_module.take_pending)
 
@@ -43,6 +51,33 @@ class LogTests(unittest.TestCase):
             log_module.log("inside")
         self.assertEqual(log_module.take_pending(), [])
 
+    def test_reports_applied_patches_in_one_line(self):
+        system_log = io.StringIO()
+        with mock.patch.object(log_module, "_startup_stdout", system_log):
+            for name in ("version-compare", "self-update", "version-compare"):
+                log_module.log_applied(name)
+            self.assertEqual(log_module.take_pending(), [
+                "[palladium-appstore] applied 2 patches: version-compare, self-update",
+            ])
+            self.assertEqual(log_module.take_pending(), [])
+        summary = "[palladium-appstore] applied 2 patches: version-compare, self-update\n"
+        self.assertEqual(system_log.getvalue(), summary)
+
+    def test_logs_patches_applied_after_summary(self):
+        log_module.log_applied("console-log")
+        with mock.patch.object(log_module, "_startup_stdout", io.StringIO()):
+            log_module.take_pending()
+        stdout = io.StringIO()
+        with mock.patch.object(sys, "stdout", stdout):
+            log_module.log_applied("title-length")
+        self.assertEqual(stdout.getvalue(), "[palladium-appstore] applied title-length\n")
+
+    def test_waits_for_applied_patches(self):
+        self.assertEqual(log_module.take_pending(), [])
+        log_module.log_applied("console-log")
+        with mock.patch.object(log_module, "_startup_stdout", io.StringIO()):
+            self.assertEqual(log_module.take_pending(), ["[palladium-appstore] applied 1 patch: console-log"])
+
     def test_caps_pending_messages(self):
         self.log_outside_flow(*(str(index) for index in range(log_module.MAX_PENDING + 5)))
         self.assertEqual(len(log_module.take_pending()), log_module.MAX_PENDING)
@@ -50,6 +85,7 @@ class LogTests(unittest.TestCase):
 
 class ConsoleLogPatchTests(unittest.TestCase):
     def setUp(self):
+        reset_applied(self)
         log_module.take_pending()
         self.addCleanup(log_module.take_pending)
         self.streams = []
