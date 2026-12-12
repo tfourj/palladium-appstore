@@ -1,7 +1,7 @@
 # palladium-appstore
 Payload patches for AppStore Palladium version
 
-Fixes bugs in the Palladium App Store release (v1.3.0), which can't be updated yet. Install it as a payload bundle. Other Palladium versions are left alone.
+Fixes bugs in the [Palladium](https://github.com/tfourj/Palladium) App Store release (v1.3.0), which can't be updated yet. Install it as a payload bundle. Other Palladium versions are left alone.
 
 ## Patches
 
