@@ -19,7 +19,7 @@ Fixes bugs in the [Palladium](https://github.com/tfourj/Palladium) App Store rel
 ## Install
 
 1. Download `palladium-appstore-<version>.zip` from Releases.
-2. In Palladium, open Settings > Package Manager and tap **Import Payload Bundle**.
+2. In Palladium, open Settings > Package Manager > Package Manager Settings and tap **Import Payload Bundle**.
 3. Pick the `.zip` file.
 4. Fully close and reopen Palladium.
 
