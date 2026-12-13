@@ -5,16 +5,18 @@ Fixes bugs in the [Palladium](https://github.com/tfourj/Palladium) App Store rel
 
 ## Patches
 
-| Patch | Does |
-| --- | --- |
-| `version-compare` | Fixes Package Manager showing an update after updating ([#92](https://github.com/tfourj/Palladium/issues/92)) |
-| `package-list` | Shows `palladium-appstore` and its version in Package Manager |
-| `self-update` | Checks for and installs new `palladium-appstore` versions with the other packages |
-| `audio-codec` | Fixes ffprobe audio codec detection through the ffmpeg bridge |
-| `ffmpeg-version` | Fixes ffmpeg version and libfdk-aac detection through the ffmpeg bridge |
-| `ffprobe-output` | Fixes ffprobe metadata parsing when log output gets mixed in |
-| `console-log` | Shows `palladium-appstore` startup messages in Palladium's console |
-| `title-length` | Limits titles in default filenames to 200 bytes, so long titles no longer fail to download |
+The Palladium fix column links the upstream pull request each patch backports. Patches without one support the patcher itself.
+
+| Patch | Does | Palladium fix |
+| --- | --- | --- |
+| `version-compare` | Fixes Package Manager showing an update after updating | [#93](https://github.com/tfourj/Palladium/pull/93) |
+| `package-list` | Shows `palladium-appstore` and its version in Package Manager | |
+| `self-update` | Checks for and installs new `palladium-appstore` versions with the other packages | |
+| `audio-codec` | Fixes ffprobe audio codec detection through the ffmpeg bridge | [#29](https://github.com/tfourj/Palladium/pull/29) |
+| `ffmpeg-version` | Fixes ffmpeg version and libfdk-aac detection through the ffmpeg bridge | [#31](https://github.com/tfourj/Palladium/pull/31) |
+| `ffprobe-output` | Fixes ffprobe metadata parsing when log output gets mixed in | [#32](https://github.com/tfourj/Palladium/pull/32) |
+| `console-log` | Shows `palladium-appstore` startup messages in Palladium's console | |
+| `title-length` | Limits titles in default filenames to 200 bytes, so long titles no longer fail to download | [#69](https://github.com/tfourj/Palladium/pull/69) |
 
 ## Install
 
